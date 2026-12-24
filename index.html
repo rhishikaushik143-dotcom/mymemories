@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Memories</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light;--bg:#fff6d6;--card:#fff;--ink:#23214a;--hot:#d6246e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1b3a;--card:#2b2955;--ink:#fff6d6}}
+body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+textarea,input,button{box-sizing:border-box;width:100%;font:inherit;margin:6px 0;padding:12px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink)}
+button{background:var(--hot);color:#fff;font-weight:700}
+article{background:var(--card);border-radius:18px;padding:12px;margin:14px 0;overflow-wrap:anywhere}
+article img{width:100%;border-radius:12px}
+a{color:inherit}
+</style>
+</head>
+<body>
+<h1>My Memories</h1>
+<textarea id="text" rows="3" placeholder="A thought, a moment, or something you liked" aria-label="Memory"></textarea>
+<label>Take or choose a photo<input id="photo" type="file" accept="image/*"></label>
+<button id="save">Save memory</button>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<script>
+const $=id=>document.getElementById(id);
+let db;
+const store=mode=>db.transaction('m',mode).objectStore('m');
+function show(){
+  store('readonly').getAll().onsuccess=e=>{
+    $('list').replaceChildren(...e.target.result.reverse().map(m=>{
+      const a=document.createElement('article');
+      if(m.photo){const i=new Image();i.src=URL.createObjectURL(m.photo);i.alt=m.text||'Saved photo';a.append(i)}
+      const p=document.createElement('p');
+      m.text.split(/(https?:\/\/\S+)/).forEach((s,n)=>{
+        if(n%2){const l=document.createElement('a');l.href=s;l.textContent=s;l.target='_blank';l.rel='noopener';p.append(l)}
+        else p.append(s);
+      });
+      const d=document.createElement('small');d.textContent=new Date(m.id).toLocaleString();
+      a.append(p,d);return a;
+    }));
+  };
+}
+$('save').onclick=()=>{
+  const text=$('text').value.trim(),photo=$('photo').files[0]||null;
+  if(!text&&!photo){$('msg').textContent='Write something or add a photo first.';return}
+  const t=db.transaction('m','readwrite');
+  t.objectStore('m').add({id:Date.now(),text,photo});
+  t.oncomplete=()=>{$('text').value='';$('photo').value='';$('msg').textContent='Saved.';show()};
+  t.onabort=()=>$('msg').textContent='Could not save. Check your phone storage.';
+};
+const open=indexedDB.open('memories',1);
+open.onupgradeneeded=()=>open.result.createObjectStore('m',{keyPath:'id'});
+open.onsuccess=()=>{db=open.result;show()};
+// Text or links sent from the phone's share menu arrive in the address
+const q=new URLSearchParams(location.search);
+const shared=['title','text','url'].map(k=>q.get(k)).filter(Boolean).join('\n');
+if(shared){$('text').value=shared;$('msg').textContent='Tap Save memory to keep this.';history.replaceState(null,'',location.pathname)}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
